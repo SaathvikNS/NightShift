@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NightShift</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup-container">
+    <header class="header">
+      <div class="brand">
+        <svg class="moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+        </svg>
+        <div>
+          <h1>NightShift</h1>
+          <p class="subtitle">Force dark mode everywhere</p>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <div class="card toggle-card">
+        <span class="label-title">Dark Mode</span>
+        <label class="switch">
+          <input type="checkbox" id="global-toggle">
+          <span class="slider round"></span>
+        </label>
+      </div>
+
+      <div class="card site-card">
+        <div class="site-info">
+          <span class="site-label">Current Site</span>
+          <span id="site-domain" class="site-domain">loading...</span>
+        </div>
+        <button id="site-toggle-btn" class="btn btn-secondary">Disable on this site</button>
+      </div>
+
+      <div class="card slider-card">
+        <div class="slider-header">
+          <label for="intensity-slider">Darkness</label>
+          <span id="intensity-val">100%</span>
+        </div>
+        <input type="range" id="intensity-slider" min="50" max="100" value="100">
+        <div class="slider-labels">
+          <span>Light</span>
+          <span>Strong</span>
+        </div>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <button id="open-options" class="btn-link">Settings</button>
+      <span class="version">v1.0.0</span>
+    </footer>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

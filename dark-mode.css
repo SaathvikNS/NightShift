@@ -1,0 +1,78 @@
+/* ==========================================================================
+   NIGHTSHIFT - SMART SELECTIVE DARK THEME
+   ========================================================================== */
+
+:root {
+  --ns-bg-base: #121212 !important;
+  --ns-bg-surface: #1e1e1e !important;
+  --ns-bg-elevated: #282828 !important;
+  --ns-text-primary: #e0e0e0 !important;
+  --ns-text-secondary: #aaaaaa !important;
+  --ns-border-color: #333333 !important;
+  --ns-link-color: #8ab4f8 !important;
+}
+
+/* Force dark color scheme at browser/scrollbar level */
+html.nightshift-active {
+  color-scheme: dark !important;
+  background-color: var(--ns-bg-base) !important;
+}
+
+/* Base Body Override */
+html.nightshift-active body {
+  background-color: var(--ns-bg-base) !important;
+  color: var(--ns-text-primary) !important;
+}
+
+/* Apply forced dark overrides ONLY to light containers marked by JS */
+html.nightshift-active .ns-darkened-bg {
+  background-color: var(--ns-bg-surface) !important;
+  border-color: var(--ns-border-color) !important;
+}
+
+html.nightshift-active .ns-darkened-elevated {
+  background-color: var(--ns-bg-elevated) !important;
+  border-color: var(--ns-border-color) !important;
+}
+
+/* Lighten text ONLY when marked as needing contrast adjustment */
+html.nightshift-active .ns-lightened-text {
+  color: var(--ns-text-primary) !important;
+}
+
+/* Links */
+html.nightshift-active a:not(.ns-keep-color) {
+  color: var(--ns-link-color) !important;
+}
+
+/* Inputs & Form Controls */
+html.nightshift-active input,
+html.nightshift-active textarea,
+html.nightshift-active select {
+  background-color: var(--ns-bg-surface) !important;
+  color: var(--ns-text-primary) !important;
+  border: 1px solid var(--ns-border-color) !important;
+}
+
+/* Explicit Protection: Ensure Media, Images & Already-Dark Elements are untouched */
+html.nightshift-active img,
+html.nightshift-active video,
+html.nightshift-active canvas,
+html.nightshift-active svg,
+html.nightshift-active .ns-preserve-dark {
+  filter: none !important;
+  background-color: transparent;
+}
+
+/* Custom Scrollbars */
+html.nightshift-active ::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+  background-color: var(--ns-bg-base);
+}
+
+html.nightshift-active ::-webkit-scrollbar-thumb {
+  background-color: var(--ns-bg-elevated);
+  border-radius: 6px;
+  border: 2px solid var(--ns-bg-base);
+}

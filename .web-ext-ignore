@@ -1,0 +1,14 @@
+.git/
+.gitignore
+.web-ext-ignore
+
+node_modules/
+package.json
+package-lock.json
+generate_icons.js
+README.md
+*.pem
+
+# Screenshots or design files if any
+*.pdn
+*.psd

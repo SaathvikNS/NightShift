@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>NightShift - Preferences</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="options-container">
+    <header class="header">
+      <h1>NightShift Preferences</h1>
+      <p>Manage dark mode behaviors and domain exceptions.</p>
+    </header>
+
+    <section class="section">
+      <h2>General Settings</h2>
+
+      <div class="field">
+        <label for="mode-select">Dark Mode Schedule / Mode</label>
+        <select id="mode-select">
+          <option value="always">Always Dark</option>
+          <option value="system">Follow OS / System Theme</option>
+          <option value="off">Disabled</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Excluded Domains</h2>
+      <p class="section-desc">NightShift will not transform websites listed here.</p>
+
+      <ul id="domain-list" class="domain-list">
+        <!-- Injected dynamically -->
+      </ul>
+
+      <div class="add-domain-row">
+        <input type="text" id="new-domain-input" placeholder="e.g. example.com">
+        <button id="add-domain-btn" class="btn btn-primary">Add Exclusion</button>
+      </div>
+    </section>
+
+    <section class="section Danger-zone">
+      <h2>Reset</h2>
+      <button id="reset-btn" class="btn btn-danger">Reset All Settings to Default</button>
+    </section>
+  </div>
+  <script src="options.js"></script>
+</body>
+</html>
