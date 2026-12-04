@@ -1,74 +1,129 @@
-# NightShift — Smart Dark Mode
+# NightShift
 
-A browser extension that forces a beautiful, highly readable dark theme onto any website — without ruining images, videos, or pages that are already dark.
+NightShift is a Manifest V3 browser extension that applies a selective dark theme to websites. It inspects computed element colors and changes bright page surfaces and low-contrast text instead of applying a blanket inversion filter.
 
-Rather than blindly slapping a CSS filter over everything, NightShift scans each page at runtime and selectively darkens **only** the bright background containers and lightens **only** the low-contrast text. Anything that is already dark, or is media like `<img>`/`<video>`/`<canvas>`/`<svg>`, is left completely untouched.
+The extension includes a global toggle, per-domain exclusions, three operating modes and an adjustable darkness intensity.
 
----
+## Features
 
-## What's happening in this project
+- **Selective darkening:** identifies bright backgrounds and maps them to dark surface colors.
+- **Existing dark-surface preservation:** leaves elements already using dark backgrounds unchanged.
+- **Media protection:** does not apply image or video filters to images, video, canvas or SVG elements.
+- **Adjustable intensity:** changes the dark palette from a softer setting to a deeper dark theme.
+- **Global control:** enable or disable NightShift across supported pages.
+- **Per-domain exclusions:** exclude a website; an exclusion also applies to its subdomains.
+- **Operating modes:** always on, follow the operating-system dark preference, or off.
+- **Dynamic page handling:** observes relevant DOM additions and class/style changes so modern pages can be updated without rescanning the entire document after every mutation.
+- **Synchronized preferences:** stores settings using the browser's extension sync storage.
 
-NightShift is a **Manifest V3 Chrome extension** built with vanilla JavaScript. It is split into a few focused pieces:
+## How it works
 
-### Architecture
+NightShift uses a two-part content-script pipeline:
 
-| File / Folder | Purpose |
-| --- | --- |
-| `manifest.json` | MV3 extension manifest — declares permissions, the service worker, content scripts, popup, options page, and icons. |
-| `background.js` | Service worker. Owns the settings storage, handles all cross-context messages (`GET_SETTINGS`, `UPDATE_SETTINGS`, `TOGGLE_SITE_DOMAIN`, `RESET_SETTINGS`), and broadcasts setting changes to every open tab. |
-| `content.js` | The brain. Injected at `document_start` into every page. Decides whether dark mode should apply and scans the DOM to tag elements for theming. |
-| `dark-mode.css` | The theme engine. Applies the dark palette exclusively to the classes tagged by `content.js`. |
-| `popup/` | The toolbar popup — global on/off toggle, per-site enable/disable, and a darkness intensity slider. |
-| `options/` | Full preferences page — scheduling mode, domain exclusion list, and reset to defaults. |
-| `icons/` + `generate_icons.js` | Generated PNG icon assets (a moon logo) produced with the `sharp` library. |
+1. `theme-utils.js` parses computed CSS colors, calculates sRGB relative luminance, normalizes domain names and validates settings.
+2. `content.js` inspects selected page elements and assigns theme classes only when their computed colors meet the configured thresholds.
+3. `dark-mode.css` styles the tagged elements using CSS variables. The intensity setting adjusts the palette.
+4. A `MutationObserver` processes affected nodes after page updates. It filters out NightShift's own class-only mutations to avoid an observer feedback loop.
 
-### How the theming works
+The luminance calculation uses the sRGB transfer function and WCAG relative-luminance coefficients. The current thresholds are heuristic classification thresholds, not a guarantee that every website will have ideal contrast.
 
-The key idea is a **two-phase "tag then style" pipeline**:
+## Settings
 
-1. **Tag (content.js)** — On load and whenever the DOM changes (via a debounced `MutationObserver`), the script walks the page and measures each element's computed background and text colors with the W3C relative luminance formula:
+| Setting | Behaviour |
+|---|---|
+| Global toggle | Enables or disables the extension globally |
+| Darkness | Adjusts the generated dark palette (50–100%) |
+| Always Dark | Applies the theme regardless of the OS preference |
+| System | Applies the theme while the OS prefers a dark color scheme |
+| Off | Disables the theme |
+| Excluded domains | Skips the listed hostname and its subdomains |
 
-   - Backgrounds with luminance `> 220` are tagged `ns-darkened-bg` (maps to `#1e1e1e`).
-   - Backgrounds with luminance between `130` and `220` are tagged `ns-darkened-elevated` (maps to `#282828`).
-   - Backgrounds already darker than `130` are tagged `ns-preserve-dark` so they are never overwritten.
-   - Text darker than `100` is tagged `ns-lightened-text` so it can be lifted to a readable `#e0e0e0`.
+Settings are stored under `nightshift_settings` in `chrome.storage.sync`.
 
-2. **Style (dark-mode.css)** — All overrides are scoped under `html.nightshift-active` and target only those injected classes. Media elements and preserved-dark containers get an explicit `filter: none !important` guard so they always render as-is.
+## Install locally
 
-Because only bright elements get touched, dark websites stay looking exactly as designed, and images/media keep their original colors and contrast.
+NightShift currently uses the Chromium extension API and is intended for Chromium-based browsers such as Google Chrome and Microsoft Edge.
 
-### Settings
+1. Download or clone this repository.
+2. Open the browser's extensions page:
+   - Chrome: `chrome://extensions`
+   - Edge: `edge://extensions`
+3. Enable **Developer mode**.
+4. Select **Load unpacked**.
+5. Choose the repository directory containing `manifest.json`.
 
-All preferences are stored in `chrome.storage.sync` under a single `nightshift_settings` object:
+No build step is required to load the extension.
 
-| Setting | Description |
-| --- | --- |
-| `globalEnabled` | Master on/off switch. |
-| `intensity` | Darkness intensity (50–100%), adjustable from the popup. |
-| `mode` | `always` (always dark), `system` (follow the OS theme), or `off`. |
-| `disabledDomains` | A set of domains where NightShift should never activate. |
+## Development
 
-Restricted pages (`chrome://`, `edge://`, `about:`, and extension pages) are always skipped automatically.
+Node.js 22 or later is recommended for the repository checks.
 
----
-
-## Install / load in a browser
-
-1. Run `npm install` (only needed if you want to regenerate icons via `node generate_icons.js`).
-2. Open your browser's **Extensions** page (`chrome://extensions`).
-3. Enable **Developer mode** (top-right).
-4. Click **Load unpacked** and select this project folder.
-
-## Project layout
-
+```bash
+npm install
+npm run check
+npm test
 ```
-nightshift/
-├── manifest.json          # MV3 manifest
-├── background.js          # Service worker: settings + messaging
-├── content.js             # DOM scanning & element tagging
-├── dark-mode.css          # Selective dark theme rules
-├── generate_icons.js      # Icon generator (needs `npm install`)
-├── icons/                 # Generated PNG icons
-├── popup/                 # Toolbar popup UI (HTML/CSS/JS)
-└── options/               # Preferences page (HTML/CSS/JS)
+
+The icon generator uses Sharp:
+
+```bash
+npm run icons
 ```
+
+The generated PNG icons are already included, so icon generation is only needed when changing the icon artwork.
+
+## Tests and continuous integration
+
+The unit tests cover:
+
+- RGB, RGBA and hexadecimal color parsing
+- Fractional and percentage alpha values
+- sRGB relative luminance
+- Domain normalization and exclusion matching
+- Settings normalization and intensity bounds
+
+GitHub Actions runs JavaScript syntax checks and the unit test suite on pushes and pull requests targeting `main`.
+
+These tests validate the shared utility layer. They do not replace testing the extension in a real browser against different websites, embedded frames, complex themes and dynamically rendered applications.
+
+## Project structure
+
+```text
+NightShift/
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+├── icons/
+│   ├── icon.svg
+│   ├── icon16.png
+│   ├── icon32.png
+│   ├── icon48.png
+│   └── icon128.png
+├── options/
+│   ├── options.css
+│   ├── options.html
+│   └── options.js
+├── popup/
+│   ├── popup.css
+│   ├── popup.html
+│   └── popup.js
+├── tests/
+│   └── theme-utils.test.js
+├── background.js
+├── content.js
+├── dark-mode.css
+├── generate_icons.js
+├── manifest.json
+├── package.json
+└── theme-utils.js
+```
+
+## Limitations
+
+- Website layouts and CSS vary significantly. Some pages may need site-specific handling.
+- The extension cannot run on browser-internal pages or other restricted browser surfaces.
+- The theme uses computed-color heuristics; it does not understand the semantic purpose of every page component.
+- Canvas-rendered content and content inside cross-origin embedded documents may not be fully themeable.
+- Automated tests cover utility logic, not visual rendering across the web.
+
+NightShift is an independently developed browser-extension project. Its behaviour should be considered a prototype-quality general-purpose theme rather than a promise of perfect rendering on every website.
