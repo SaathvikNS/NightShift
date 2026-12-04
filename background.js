@@ -14,8 +14,13 @@ function getSettings(callback) {
 }
 
 function isRestrictedUrl(url) {
-  if (!url) return true;
-  return /^(?:chrome|edge|about|chrome-extension|moz-extension|devtools|view-source):/i.test(url);
+  if (typeof url !== 'string' || !url) return true;
+  try {
+    const parsed = new URL(url);
+    return !['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname;
+  } catch {
+    return true;
+  }
 }
 
 async function notifyTab(tabId, message) {

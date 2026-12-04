@@ -31,8 +31,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (tab && tab.url && !/^(?:chrome|edge|about|chrome-extension|devtools|view-source):/i.test(tab.url)) {
-      currentDomain = new URL(tab.url).hostname;
+    let tabUrl;
+    try {
+      tabUrl = tab && tab.url ? new URL(tab.url) : null;
+    } catch {
+      tabUrl = null;
+    }
+    if (tabUrl && ['http:', 'https:'].includes(tabUrl.protocol) && tabUrl.hostname) {
+      currentDomain = tabUrl.hostname;
       siteDomainEl.textContent = currentDomain;
     } else {
       siteDomainEl.textContent = 'Restricted Page';
