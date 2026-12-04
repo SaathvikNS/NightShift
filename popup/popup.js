@@ -5,72 +5,77 @@ document.addEventListener('DOMContentLoaded', async () => {
   const intensitySlider = document.getElementById('intensity-slider');
   const intensityVal = document.getElementById('intensity-val');
   const openOptionsBtn = document.getElementById('open-options');
-
   let currentSettings = null;
   let currentDomain = '';
 
-  // Retrieve current Active Tab
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-
-  if (tab && tab.url && !isRestrictedUrl(tab.url)) {
-    try {
-      const urlObj = new URL(tab.url);
-      currentDomain = urlObj.hostname;
-      siteDomainEl.textContent = currentDomain;
-    } catch (e) {
-      siteDomainEl.textContent = 'Unavailable';
-      siteToggleBtn.disabled = true;
-    }
-  } else {
-    siteDomainEl.textContent = 'Restricted Page';
-    siteToggleBtn.disabled = true;
+  function send(message) {
+    return new Promise((resolve, reject) => {
+      chrome.runtime.sendMessage(message, (response) => {
+        if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
+        else if (response && response.status === 'ERROR') reject(new Error(response.error));
+        else resolve(response);
+      });
+    });
   }
-
-  // Load Settings
-  chrome.runtime.sendMessage({ type: 'GET_SETTINGS' }, (settings) => {
-    if (!settings) return;
-    currentSettings = settings;
-
-    globalToggle.checked = settings.globalEnabled;
-    intensitySlider.value = settings.intensity || 100;
-    intensityVal.textContent = `${intensitySlider.value}%`;
-
-    updateSiteButtonState();
-  });
 
   function updateSiteButtonState() {
     if (!currentDomain || !currentSettings) return;
+    const disabled = NightShiftUtils.isDomainDisabled(currentDomain, currentSettings.disabledDomains);
+    siteToggleBtn.textContent = disabled ? 'Enable on this site' : 'Disable on this site';
+    siteToggleBtn.classList.toggle('active-disabled', disabled);
+  }
 
-    const isDisabled = currentSettings.disabledDomains && currentSettings.disabledDomains[currentDomain];
-    if (isDisabled) {
-      siteToggleBtn.textContent = 'Enable on this site';
-      siteToggleBtn.classList.add('active-disabled');
+  function showError(error) {
+    siteDomainEl.textContent = error;
+  }
+
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab && tab.url && !/^(?:chrome|edge|about|chrome-extension|devtools|view-source):/i.test(tab.url)) {
+      currentDomain = new URL(tab.url).hostname;
+      siteDomainEl.textContent = currentDomain;
     } else {
-      siteToggleBtn.textContent = 'Disable on this site';
-      siteToggleBtn.classList.remove('active-disabled');
+      siteDomainEl.textContent = 'Restricted Page';
+      siteToggleBtn.disabled = true;
+    }
+    currentSettings = await send({ type: 'GET_SETTINGS' });
+    globalToggle.checked = currentSettings.globalEnabled;
+    intensitySlider.value = currentSettings.intensity;
+    intensityVal.textContent = `${currentSettings.intensity}%`;
+    updateSiteButtonState();
+  } catch (error) {
+    showError(`Unable to load settings: ${error.message}`);
+    globalToggle.disabled = true;
+    siteToggleBtn.disabled = true;
+    intensitySlider.disabled = true;
+  }
+
+  async function saveSettings() {
+    if (!currentSettings) return;
+    try {
+      const response = await send({ type: 'UPDATE_SETTINGS', payload: currentSettings });
+      currentSettings = response.settings;
+    } catch (error) {
+      showError(`Save failed: ${error.message}`);
     }
   }
 
-  // Event Handlers
   globalToggle.addEventListener('change', () => {
     if (!currentSettings) return;
     currentSettings.globalEnabled = globalToggle.checked;
-    saveSettings();
+    void saveSettings();
   });
 
-  siteToggleBtn.addEventListener('click', () => {
+  siteToggleBtn.addEventListener('click', async () => {
     if (!currentDomain || !currentSettings) return;
-    const isCurrentlyDisabled = currentSettings.disabledDomains && currentSettings.disabledDomains[currentDomain];
-
-    chrome.runtime.sendMessage({
-      type: 'TOGGLE_SITE_DOMAIN',
-      payload: { domain: currentDomain, disabled: !isCurrentlyDisabled }
-    }, (res) => {
-      if (res && res.settings) {
-        currentSettings = res.settings;
-        updateSiteButtonState();
-      }
-    });
+    const disabled = !NightShiftUtils.isDomainDisabled(currentDomain, currentSettings.disabledDomains);
+    try {
+      const response = await send({ type: 'TOGGLE_SITE_DOMAIN', payload: { domain: currentDomain, disabled } });
+      currentSettings = response.settings;
+      updateSiteButtonState();
+    } catch (error) {
+      showError(`Could not update this site: ${error.message}`);
+    }
   });
 
   intensitySlider.addEventListener('input', () => {
@@ -79,26 +84,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   intensitySlider.addEventListener('change', () => {
     if (!currentSettings) return;
-    currentSettings.intensity = parseInt(intensitySlider.value, 10);
-    saveSettings();
+    currentSettings.intensity = Number.parseInt(intensitySlider.value, 10);
+    void saveSettings();
   });
 
-  openOptionsBtn.addEventListener('click', () => {
-    chrome.runtime.openOptionsPage();
-  });
-
-  function saveSettings() {
-    chrome.runtime.sendMessage({
-      type: 'UPDATE_SETTINGS',
-      payload: currentSettings
-    });
-  }
-
-  function isRestrictedUrl(url) {
-    return !url ||
-      url.startsWith('chrome://') ||
-      url.startsWith('chrome-extension://') ||
-      url.startsWith('edge://') ||
-      url.startsWith('about:');
-  }
+  openOptionsBtn.addEventListener('click', () => chrome.runtime.openOptionsPage());
 });

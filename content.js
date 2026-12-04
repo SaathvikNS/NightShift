@@ -1,149 +1,167 @@
 (function () {
   'use strict';
 
+  const utils = globalThis.NightShiftUtils;
+  if (!utils) return;
+
+  const SELECTOR = 'div, section, article, main, header, footer, nav, aside, p, span, h1, h2, h3, h4, h5, h6, li, td, th, a, label, button';
+  const CLASS_SELECTOR = utils.NS_CLASSES.map((name) => `.${name}`).join(', ');
   let currentSettings = null;
   let observer = null;
   let debounceTimer = null;
+  let mediaQuery = null;
+  let mediaQueryHandler = null;
 
-  // Calculate W3C relative luminance (0 to 255 scale)
-  function getLuminance(r, g, b) {
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  }
-
-  // Parse color string (rgb, rgba, hex) into RGB values
-  function parseColor(colorStr) {
-    if (!colorStr || colorStr === 'transparent' || colorStr.includes('rgba(0, 0, 0, 0)')) {
-      return null;
-    }
-    const match = colorStr.match(/\d+/g);
-    if (match && match.length >= 3) {
-      return {
-        r: parseInt(match[0], 10),
-        g: parseInt(match[1], 10),
-        b: parseInt(match[2], 10),
-        a: match[3] !== undefined ? parseFloat(match[3]) : 1
-      };
-    }
-    return null;
-  }
-
-  // Check if a domain is disabled in settings
   function isDomainDisabled(settings) {
-    const domain = window.location.hostname;
-    return settings.disabledDomains && settings.disabledDomains[domain];
+    return utils.isDomainDisabled(window.location.hostname, settings.disabledDomains);
   }
 
   function shouldApply(settings) {
-    if (!settings || !settings.globalEnabled) return false;
-    if (isDomainDisabled(settings)) return false;
-    if (settings.mode === 'off') return false;
-    if (settings.mode === 'system' && !window.matchMedia('(prefers-color-scheme: dark)').matches) {
-      return false;
-    }
-    return true;
+    if (!settings || !settings.globalEnabled || settings.mode === 'off' || isDomainDisabled(settings)) return false;
+    return settings.mode !== 'system' || !mediaQuery || mediaQuery.matches;
   }
 
-  // Scan the page and selectively darken ONLY bright elements
+  function setPalette(intensity) {
+    const amount = (utils.clampIntensity(intensity) - 50) / 50;
+    const mix = (light, dark) => {
+      const parse = (hex) => [1, 3, 5].map((index) => Number.parseInt(hex.slice(index, index + 2), 16));
+      const a = parse(light);
+      const b = parse(dark);
+      return `#${a.map((value, index) => Math.round(value + (b[index] - value) * amount).toString(16).padStart(2, '0')).join('')}`;
+    };
+    const root = document.documentElement;
+    root.style.setProperty('--ns-bg-base', mix('#303030', '#121212'));
+    root.style.setProperty('--ns-bg-surface', mix('#555555', '#1e1e1e'));
+    root.style.setProperty('--ns-bg-elevated', mix('#666666', '#282828'));
+    root.style.setProperty('--ns-text-primary', mix('#c0c0c0', '#e0e0e0'));
+    root.style.setProperty('--ns-text-secondary', mix('#999999', '#aaaaaa'));
+    root.style.setProperty('--ns-border-color', mix('#666666', '#333333'));
+  }
+
+  function clearElementClasses(root = document) {
+    const elements = [];
+    if (root instanceof Element && root.matches(CLASS_SELECTOR)) elements.push(root);
+    if (root.querySelectorAll) elements.push(...root.querySelectorAll(CLASS_SELECTOR));
+    elements.forEach((element) => element.classList.remove(...utils.NS_CLASSES));
+  }
+
+  function processElement(element) {
+    if (!(element instanceof Element) || !element.matches(SELECTOR)) return;
+    element.classList.remove(...utils.NS_CLASSES);
+
+    const style = window.getComputedStyle(element);
+    const background = utils.parseColor(style.backgroundColor);
+    if (background && background.a > 0.05) {
+      const luminance = utils.getRelativeLuminance(background);
+      if (luminance > 220) element.classList.add('ns-darkened-bg');
+      else if (luminance > 130) element.classList.add('ns-darkened-elevated');
+      else element.classList.add('ns-preserve-dark');
+    }
+
+    const text = utils.parseColor(style.color);
+    if (text && utils.getRelativeLuminance(text) < 100) {
+      element.classList.add('ns-lightened-text');
+    }
+  }
+
+  function processSubtree(node) {
+    if (node instanceof Element) {
+      processElement(node);
+      node.querySelectorAll(SELECTOR).forEach(processElement);
+    } else if (node && node.parentElement) {
+      processElement(node.parentElement);
+    }
+  }
+
   function processPageElements() {
-    // Select containers, structural blocks, and text elements
-    const elements = document.querySelectorAll(
-      'div, section, article, main, header, footer, nav, aside, p, span, h1, h2, h3, h4, h5, h6, li, td, th'
-    );
-
-    elements.forEach((el) => {
-      // Skip media elements or elements already processed
-      if (el.tagName === 'IMG' || el.tagName === 'VIDEO' || el.tagName === 'CANVAS' || el.tagName === 'SVG') {
-        return;
-      }
-
-      const style = window.getComputedStyle(el);
-
-      // --- 1. HANDLE BACKGROUND LUMINANCE ---
-      const bgRgb = parseColor(style.backgroundColor);
-      if (bgRgb && bgRgb.a > 0.1) {
-        const bgLuminance = getLuminance(bgRgb.r, bgRgb.g, bgRgb.b);
-
-        // ONLY darken elements with HIGH brightness (> 130 out of 255)
-        if (bgLuminance > 130) {
-          if (bgLuminance > 220) {
-            el.classList.add('ns-darkened-bg'); // Maps to #1e1e1e
-          } else {
-            el.classList.add('ns-darkened-elevated'); // Maps to #282828
-          }
-        } else {
-          // It's already dark! Preserve it and mark it so rules don't overwrite it
-          el.classList.add('ns-preserve-dark');
-        }
-      }
-
-      // --- 2. HANDLE TEXT CONTRAST ---
-      const textRgb = parseColor(style.color);
-      if (textRgb) {
-        const textLuminance = getLuminance(textRgb.r, textRgb.g, textRgb.b);
-
-        // Lighten text ONLY if it's currently dark (< 100 out of 255)
-        if (textLuminance < 100) {
-          el.classList.add('ns-lightened-text');
-        }
-      }
-    });
-  }
-
-  function applyTheme(settings) {
-    currentSettings = settings;
-
-    if (shouldApply(settings)) {
-      document.documentElement.classList.add('nightshift-active');
-      processPageElements();
-      setupMutationObserver();
-    } else {
-      removeTheme();
-    }
+    document.querySelectorAll(SELECTOR).forEach(processElement);
   }
 
   function removeTheme() {
     document.documentElement.classList.remove('nightshift-active');
-
-    // Clean up injected classes across elements
-    const modifiedElements = document.querySelectorAll('.ns-darkened-bg, .ns-darkened-elevated, .ns-lightened-text, .ns-preserve-dark');
-    modifiedElements.forEach((el) => {
-      el.classList.remove('ns-darkened-bg', 'ns-darkened-elevated', 'ns-lightened-text', 'ns-preserve-dark');
+    clearElementClasses();
+    ['--ns-bg-base', '--ns-bg-surface', '--ns-bg-elevated', '--ns-text-primary', '--ns-text-secondary', '--ns-border-color'].forEach((name) => {
+      document.documentElement.style.removeProperty(name);
     });
-
     if (observer) {
       observer.disconnect();
       observer = null;
     }
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+  }
+
+  function normalizedClassName(value) {
+    return (value || '').split(/\s+/).filter((name) => name && !utils.NS_CLASSES.includes(name) && name !== 'nightshift-active').sort().join(' ');
   }
 
   function setupMutationObserver() {
-    if (observer) return;
-
-    observer = new MutationObserver(() => {
-      if (!document.documentElement.classList.contains('nightshift-active')) return;
-
+    if (observer || !document.documentElement) return;
+    observer = new MutationObserver((mutations) => {
+      const affected = new Set();
+      for (const mutation of mutations) {
+        if (mutation.type === 'attributes' && mutation.attributeName === 'class' &&
+            normalizedClassName(mutation.oldValue) === normalizedClassName(mutation.target.className)) continue;
+        if (mutation.target === document.documentElement && mutation.type === 'attributes') continue;
+        if (mutation.type === 'childList') {
+          if (mutation.target instanceof Element) affected.add(mutation.target);
+          mutation.addedNodes.forEach((node) => {
+            if (node instanceof Element) affected.add(node);
+          });
+        } else if (mutation.type === 'characterData') {
+          if (mutation.target.parentElement) affected.add(mutation.target.parentElement);
+        } else if (mutation.target instanceof Element) {
+          affected.add(mutation.target);
+        }
+      }
+      if (!affected.size) return;
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
-        processPageElements();
-      }, 200);
+        if (!document.documentElement.classList.contains('nightshift-active')) return;
+        affected.forEach(processSubtree);
+      }, 100);
     });
-
-    observer.observe(document.body || document.documentElement, {
+    observer.observe(document.documentElement, {
       childList: true,
-      subtree: true
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeOldValue: true,
+      attributeFilter: ['class', 'style']
     });
   }
 
-  // Load settings on startup
+  function applyTheme(settings) {
+    currentSettings = utils.normalizeSettings(settings);
+    if (!shouldApply(currentSettings)) {
+      removeTheme();
+      return;
+    }
+    setPalette(currentSettings.intensity);
+    document.documentElement.classList.add('nightshift-active');
+    processPageElements();
+    setupMutationObserver();
+  }
+
+  function handleSystemThemeChange() {
+    if (currentSettings && currentSettings.mode === 'system') applyTheme(currentSettings);
+  }
+
+  if (window.matchMedia) {
+    mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    mediaQueryHandler = handleSystemThemeChange;
+    if (mediaQuery.addEventListener) mediaQuery.addEventListener('change', mediaQueryHandler);
+    else if (mediaQuery.addListener) mediaQuery.addListener(mediaQueryHandler);
+  }
+
   chrome.runtime.sendMessage({ type: 'GET_SETTINGS' }, (settings) => {
     if (chrome.runtime.lastError) return;
     if (settings) applyTheme(settings);
   });
 
-  // Listen for setting changes from popup/options
   chrome.runtime.onMessage.addListener((message) => {
-    if (message.type === 'SETTINGS_CHANGED') {
-      applyTheme(message.payload);
-    }
+    if (message && message.type === 'SETTINGS_CHANGED') applyTheme(message.payload);
   });
 })();

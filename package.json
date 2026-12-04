@@ -1,5 +1,14 @@
 {
-  "dependencies": {
+  "name": "nightshift-browser-extension",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Selective dark mode browser extension",
+  "scripts": {
+    "test": "node --test",
+    "icons": "node generate_icons.js",
+    "check": "node --check background.js && node --check content.js && node --check theme-utils.js && node --check popup/popup.js && node --check options/options.js"
+  },
+  "devDependencies": {
     "sharp": "^0.35.3"
   }
 }
